@@ -13,6 +13,8 @@ Idee generale :
     -> les DataLoaders donnent des lots (batches) de tenseurs au reseau
 """
 
+import os
+
 import torch
 from torch.utils.data import DataLoader, Subset
 from torchvision import datasets, transforms
@@ -22,8 +24,21 @@ MOYENNE = [0.485, 0.456, 0.406]
 ECART_TYPE = [0.229, 0.224, 0.225]
 
 
+NIVEAUX_AUGMENTATION = ["aucune", "flip", "crop_flip", "complete"]
+
+
 def creer_transformations(taille, augmentation):
-    """Renvoie (transformation_train, transformation_valid)."""
+    """Renvoie (transformation_train, transformation_valid).
+
+    augmentation : "aucune", "flip", "crop_flip" ou "complete"
+                   (True = "complete", False = "aucune", pour rester compatible)
+    """
+    if augmentation is True:
+        augmentation = "complete"
+    if augmentation is False or augmentation is None:
+        augmentation = "aucune"
+    if augmentation not in NIVEAUX_AUGMENTATION:
+        raise ValueError(f"augmentation inconnue : {augmentation}")
 
     # Validation : toujours la meme chose, pas de hasard
     transformation_valid = transforms.Compose([
@@ -33,10 +48,32 @@ def creer_transformations(taille, augmentation):
         transforms.Normalize(MOYENNE, ECART_TYPE),
     ])
 
-    if not augmentation:
+    if augmentation == "aucune":
         return transformation_valid, transformation_valid
 
-    # Entrainement avec Data Augmentation : chaque epoch, l'image est un peu differente
+    # Phase 6 du cours : on ajoute les transformations petit a petit
+    if augmentation == "flip":
+        transformation_train = transforms.Compose([
+            transforms.Resize(taille),
+            transforms.CenterCrop(taille),
+            transforms.RandomHorizontalFlip(),
+            transforms.ToTensor(),
+            transforms.Normalize(MOYENNE, ECART_TYPE),
+        ])
+        return transformation_train, transformation_valid
+
+    if augmentation == "crop_flip":
+        transformation_train = transforms.Compose([
+            transforms.Resize(taille),
+            transforms.CenterCrop(taille),
+            transforms.RandomCrop(taille, padding=taille // 8),  # decalage aleatoire
+            transforms.RandomHorizontalFlip(),
+            transforms.ToTensor(),
+            transforms.Normalize(MOYENNE, ECART_TYPE),
+        ])
+        return transformation_train, transformation_valid
+
+    # "complete" : chaque epoch, l'image est un peu differente
     transformation_train = transforms.Compose([
         transforms.RandomResizedCrop(taille, scale=(0.7, 1.0)),  # zoom/decoupe aleatoire
         transforms.RandomHorizontalFlip(),                       # miroir gauche-droite
@@ -48,8 +85,8 @@ def creer_transformations(taille, augmentation):
     return transformation_train, transformation_valid
 
 
-def creer_dataloaders(dossier="processed_data", taille=128, augmentation=False,
-                      taille_lot=64, part_valid=0.15, part_test=0.15, graine=42, nb_workers=4):
+def creer_dataloaders(dossier="processed_data", taille=128, augmentation="aucune",
+                      taille_lot=64, part_valid=0.15, part_test=0.15, graine=42, nb_workers=None):
     """Renvoie (loader_train, loader_valid, loader_test, noms_classes).
 
     Decoupage par defaut : 70 % train / 15 % valid / 15 % test.
@@ -59,6 +96,10 @@ def creer_dataloaders(dossier="processed_data", taille=128, augmentation=False,
     """
 
     transformation_train, transformation_valid = creer_transformations(taille, augmentation)
+
+    # Processus qui chargent les images en parallele (Colab n'a que 2 coeurs)
+    if nb_workers is None:
+        nb_workers = min(4, os.cpu_count() or 1)
 
     # Deux ImageFolder sur le MEME dossier, mais avec des transformations differentes.
     # (ImageFolder convertit toujours en RGB : une image en gris devient 3 canaux identiques.)

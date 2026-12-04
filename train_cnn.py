@@ -1,52 +1,58 @@
 """
 train_cnn.py : entraine un petit CNN (TinyCNN) "from scratch" sur nos 5 fleurs.
 
-Exemples :
-    python train_cnn.py                         # sans Data Augmentation
-    python train_cnn.py --augmentation          # avec Data Augmentation
-    python train_cnn.py --augmentation --scheduler --epochs 50
-    python train_cnn.py --epochs 50 --nom essai2
+On suit la progression de la fiche "Session 1 : From scratch" du cours :
+une seule option change a chaque experience.
 
-Resultats dans resultats/<nom>/ : courbes.png, historique.csv, meilleur_modele.pth,
-                                  matrice_confusion.csv
+Exemples :
+    python train_cnn.py                                   # base : Adam 1e-3, sans augmentation
+    python train_cnn.py --lr 1e-2 --epochs 20             # Phase 1-2 : autre LR
+    python train_cnn.py --optimiseur sgd                  # Phase 3 : SGD
+    python train_cnn.py --sans_batchnorm                  # Phase 4 : sans BatchNorm
+    python train_cnn.py --scheduler --epochs 50           # Phase 5 : scheduler
+    python train_cnn.py --aug flip                        # Phase 6 : aucune / flip / crop_flip / complete
+    python train_cnn.py --bloc double                     # Phase 7 : Better CNN
+    python train_cnn.py --taille 64                       # resolution 64x64
+
+Resultats dans <racine>/<nom>/ : courbes.png, historique.csv, matrice_confusion.csv,
+                                 meilleur_modele.pth, resume.json
 """
 
 import argparse
-import csv
 import os
-import time
 
-import matplotlib
-matplotlib.use("Agg")  # pour sauvegarder les graphiques sans fenetre
-import matplotlib.pyplot as plt
 import torch
 import torch.nn as nn
 
-from dataset import creer_dataloaders
+from dataset import NIVEAUX_AUGMENTATION, creer_dataloaders
+from entrainement import entrainer
 
 
 # ---------------------------------------------------------------- Le reseau
-def bloc_conv(entree, sortie):
-    """Conv -> BatchNorm -> ReLU -> MaxPool : divise la taille de l'image par 2."""
-    return nn.Sequential(
-        nn.Conv2d(entree, sortie, kernel_size=3, padding=1),
-        nn.BatchNorm2d(sortie),
-        nn.ReLU(),
-        nn.MaxPool2d(2),
-    )
+def bloc_conv(entree, sortie, batchnorm=True, double=False):
+    """Divise la taille de l'image par 2.
+    simple : Conv -> (BatchNorm) -> ReLU -> MaxPool
+    double : (Conv -> BatchNorm -> ReLU) x 2 -> MaxPool   (Phase 7 du cours)
+    """
+    couches = []
+    nb_conv = 2 if double else 1
+    for i in range(nb_conv):
+        couches.append(nn.Conv2d(entree if i == 0 else sortie, sortie, kernel_size=3, padding=1))
+        if batchnorm:
+            couches.append(nn.BatchNorm2d(sortie))
+        couches.append(nn.ReLU())
+    couches.append(nn.MaxPool2d(2))
+    return nn.Sequential(*couches)
 
 
 class TinyCNN(nn.Module):
-    def __init__(self, nb_classes):
+    def __init__(self, nb_classes, batchnorm=True, double=False):
         super().__init__()
         # Partie "features" : 128x128 -> 64 -> 32 -> 16 -> 8 -> 4
-        self.features = nn.Sequential(
-            bloc_conv(3, 32),
-            bloc_conv(32, 64),
-            bloc_conv(64, 128),
-            bloc_conv(128, 256),
-            bloc_conv(256, 256),
-        )
+        canaux = [3, 32, 64, 128, 256, 256]
+        self.features = nn.Sequential(*[
+            bloc_conv(canaux[i], canaux[i + 1], batchnorm, double) for i in range(5)
+        ])
         # GAP : moyenne de chaque carte -> un vecteur de 256 valeurs
         self.gap = nn.AdaptiveAvgPool2d(1)
         # Partie "classifieur"
@@ -62,82 +68,56 @@ class TinyCNN(nn.Module):
         return self.classifieur(x)
 
 
-# ---------------------------------------------------------------- Une epoch
-def une_epoch(modele, loader, critere, appareil, optimiseur=None):
-    """Si optimiseur est donne : entrainement. Sinon : validation."""
-    entrainement = optimiseur is not None
-    modele.train(entrainement)
-
-    total_loss, nb_corrects, nb_images = 0.0, 0, 0
-    with torch.set_grad_enabled(entrainement):
-        for images, etiquettes in loader:
-            images, etiquettes = images.to(appareil), etiquettes.to(appareil)
-
-            logits = modele(images)
-            loss = critere(logits, etiquettes)
-
-            if entrainement:
-                optimiseur.zero_grad()   # 1. remettre les gradients a zero
-                loss.backward()          # 2. calculer les gradients
-                optimiseur.step()        # 3. mettre a jour les poids
-
-            n = images.size(0)
-            total_loss += loss.item() * n
-            nb_corrects += (logits.argmax(1) == etiquettes).sum().item()
-            nb_images += n
-
-    return total_loss / nb_images, nb_corrects / nb_images
-
-
-# ---------------------------------------------------------------- Graphiques
-def tracer_courbes(historique, chemin):
-    epochs = [h["epoch"] for h in historique]
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4))
-    ax1.plot(epochs, [h["loss_train"] for h in historique], label="train")
-    ax1.plot(epochs, [h["loss_valid"] for h in historique], label="valid")
-    ax1.set_title("Loss"); ax1.set_xlabel("epoch"); ax1.legend()
-    ax2.plot(epochs, [h["acc_train"] for h in historique], label="train")
-    ax2.plot(epochs, [h["acc_valid"] for h in historique], label="valid")
-    ax2.set_title("Accuracy"); ax2.set_xlabel("epoch"); ax2.legend()
-    fig.tight_layout()
-    fig.savefig(chemin)
-    plt.close(fig)
-
-
 # ---------------------------------------------------------------- Programme
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dossier", default="processed_data")
     parser.add_argument("--taille", type=int, default=128)
     parser.add_argument("--epochs", type=int, default=30)
-    parser.add_argument("--lr", type=float, default=1e-3)
-    parser.add_argument("--augmentation", action="store_true")
+    parser.add_argument("--optimiseur", choices=["adam", "sgd"], default="adam")
+    parser.add_argument("--lr", type=float, default=None,
+                        help="par defaut : 1e-3 pour Adam, 1e-2 pour SGD (valeurs du cours)")
+    parser.add_argument("--sans_batchnorm", action="store_true")
+    parser.add_argument("--bloc", choices=["simple", "double"], default="simple")
+    parser.add_argument("--aug", choices=NIVEAUX_AUGMENTATION, default="aucune")
+    parser.add_argument("--augmentation", action="store_true", help="raccourci pour --aug complete")
     parser.add_argument("--scheduler", action="store_true",
                         help="divise le LR par 10 a 50 %% puis a 75 %% des epochs")
     parser.add_argument("--nom", default=None, help="nom du dossier de resultats")
+    parser.add_argument("--racine", default="resultats", help="dossier qui contient les resultats")
     args = parser.parse_args()
 
-    nom = args.nom or ("cnn_avec_aug" if args.augmentation else "cnn_sans_aug")
-    if args.nom is None and args.scheduler:
-        nom += "_scheduler"
-    dossier_resultats = os.path.join("resultats", nom)
-    os.makedirs(dossier_resultats, exist_ok=True)
+    if args.augmentation:
+        args.aug = "complete"
+    if args.lr is None:
+        args.lr = 1e-3 if args.optimiseur == "adam" else 1e-2
+
+    nom = args.nom or f"cnn_{args.optimiseur}_lr{args.lr:g}_aug-{args.aug}" + \
+        ("_scheduler" if args.scheduler else "") + ("_sansBN" if args.sans_batchnorm else "") + \
+        ("_double" if args.bloc == "double" else "") + f"_{args.taille}px"
+    dossier_resultats = os.path.join(args.racine, nom)
 
     appareil = "cuda" if torch.cuda.is_available() else "cpu"
+    print("Experience :", nom)
     print("Appareil :", appareil)
 
     loader_train, loader_valid, loader_test, classes = creer_dataloaders(
-        dossier=args.dossier, taille=args.taille, augmentation=args.augmentation)
+        dossier=args.dossier, taille=args.taille, augmentation=args.aug)
     print("Classes :", classes)
     print(f"Train : {len(loader_train.dataset)} | Valid : {len(loader_valid.dataset)} | "
           f"Test : {len(loader_test.dataset)} images")
 
-    modele = TinyCNN(len(classes)).to(appareil)
+    modele = TinyCNN(len(classes), batchnorm=not args.sans_batchnorm,
+                     double=args.bloc == "double").to(appareil)
     nb_parametres = sum(p.numel() for p in modele.parameters())
     print(f"Parametres du modele : {nb_parametres:,}")
 
-    critere = nn.CrossEntropyLoss()
-    optimiseur = torch.optim.Adam(modele.parameters(), lr=args.lr)
+    if args.optimiseur == "adam":
+        optimiseur = torch.optim.Adam(modele.parameters(), lr=args.lr)
+    else:
+        # Valeurs recommandees par le cours pour SGD
+        optimiseur = torch.optim.SGD(modele.parameters(), lr=args.lr,
+                                     momentum=0.9, weight_decay=1e-4)
 
     # Scheduler (Phase 5 du cours) : grand LR au debut pour avancer vite,
     # puis plus petit pour se stabiliser. Ex. 50 epochs : LR / 10 a l'epoch 25, puis a 37.
@@ -147,68 +127,12 @@ def main():
         scheduler = torch.optim.lr_scheduler.MultiStepLR(optimiseur, milestones=jalons, gamma=0.1)
         print("Scheduler : LR divise par 10 aux epochs", jalons)
 
-    historique = []
-    meilleure_acc = 0.0
-    debut = time.time()
-
-    for epoch in range(1, args.epochs + 1):
-        loss_train, acc_train = une_epoch(modele, loader_train, critere, appareil, optimiseur)
-        loss_valid, acc_valid = une_epoch(modele, loader_valid, critere, appareil)
-
-        lr_actuel = optimiseur.param_groups[0]["lr"]
-        if scheduler is not None:
-            scheduler.step()   # UNE fois par epoch (pas par lot)
-
-        historique.append(dict(epoch=epoch, lr=lr_actuel, loss_train=loss_train, acc_train=acc_train,
-                               loss_valid=loss_valid, acc_valid=acc_valid))
-        print(f"Epoch {epoch:3d} | lr {lr_actuel:.0e} | loss train {loss_train:.3f}  valid {loss_valid:.3f} | "
-              f"acc train {acc_train:.1%}  valid {acc_valid:.1%}")
-
-        # On garde le meilleur modele (selon la validation)
-        if acc_valid > meilleure_acc:
-            meilleure_acc = acc_valid
-            torch.save(modele.state_dict(), os.path.join(dossier_resultats, "meilleur_modele.pth"))
-
-        # On redessine les courbes a chaque epoch (on peut les regarder pendant l'entrainement)
-        tracer_courbes(historique, os.path.join(dossier_resultats, "courbes.png"))
-
-    with open(os.path.join(dossier_resultats, "historique.csv"), "w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=historique[0].keys())
-        writer.writeheader()
-        writer.writerows(historique)
-
-    minutes = (time.time() - debut) / 60
-    print(f"\nTermine en {minutes:.1f} min. Meilleure accuracy valid : {meilleure_acc:.1%}")
-
-    # ---- Evaluation finale sur le TEST, avec le meilleur modele (une seule fois !)
-    modele.load_state_dict(torch.load(os.path.join(dossier_resultats, "meilleur_modele.pth")))
-    loss_test, acc_test = une_epoch(modele, loader_test, critere, appareil)
-    print(f"Accuracy TEST : {acc_test:.1%}")
-    evaluer_par_classe(modele, loader_test, classes, appareil, dossier_resultats)
-    print("Resultats dans :", dossier_resultats)
-
-
-def evaluer_par_classe(modele, loader, classes, appareil, dossier_resultats):
-    """Matrice de confusion : ligne = vraie fleur, colonne = fleur predite."""
-    n = len(classes)
-    matrice = torch.zeros(n, n, dtype=torch.long)
-    modele.eval()
-    with torch.no_grad():
-        for images, etiquettes in loader:
-            predictions = modele(images.to(appareil)).argmax(1).cpu()
-            for vrai, predit in zip(etiquettes, predictions):
-                matrice[vrai, predit] += 1
-
-    print("\nAccuracy par classe (test) :")
-    for i, nom in enumerate(classes):
-        total = matrice[i].sum().item()
-        print(f"  {nom:10s} {matrice[i, i].item() / total:.1%}  ({total} images)")
-
-    with open(os.path.join(dossier_resultats, "matrice_confusion.csv"), "w", newline="") as f:
-        writer = csv.writer(f)
-        writer.writerow(["vrai \\ predit"] + classes)
-        for i, nom in enumerate(classes):
-            writer.writerow([nom] + matrice[i].tolist())
+    config = dict(nom=nom, modele="TinyCNN", optimiseur=args.optimiseur, lr=args.lr,
+                  aug=args.aug, scheduler=args.scheduler, batchnorm=not args.sans_batchnorm,
+                  bloc=args.bloc, taille=args.taille, epochs=args.epochs,
+                  nb_parametres=nb_parametres)
+    entrainer(modele, (loader_train, loader_valid, loader_test), classes, optimiseur,
+              args.epochs, dossier_resultats, config, scheduler=scheduler)
 
 
 # Obligatoire sous Windows quand le DataLoader utilise plusieurs workers
