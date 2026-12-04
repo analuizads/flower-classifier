@@ -4,6 +4,7 @@ train_cnn.py : entraine un petit CNN (TinyCNN) "from scratch" sur nos 5 fleurs.
 Exemples :
     python train_cnn.py                         # sans Data Augmentation
     python train_cnn.py --augmentation          # avec Data Augmentation
+    python train_cnn.py --augmentation --scheduler --epochs 50
     python train_cnn.py --epochs 50 --nom essai2
 
 Resultats dans resultats/<nom>/ : courbes.png, historique.csv, meilleur_modele.pth,
@@ -111,10 +112,14 @@ def main():
     parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--augmentation", action="store_true")
+    parser.add_argument("--scheduler", action="store_true",
+                        help="divise le LR par 10 a 50 %% puis a 75 %% des epochs")
     parser.add_argument("--nom", default=None, help="nom du dossier de resultats")
     args = parser.parse_args()
 
     nom = args.nom or ("cnn_avec_aug" if args.augmentation else "cnn_sans_aug")
+    if args.nom is None and args.scheduler:
+        nom += "_scheduler"
     dossier_resultats = os.path.join("resultats", nom)
     os.makedirs(dossier_resultats, exist_ok=True)
 
@@ -134,6 +139,14 @@ def main():
     critere = nn.CrossEntropyLoss()
     optimiseur = torch.optim.Adam(modele.parameters(), lr=args.lr)
 
+    # Scheduler (Phase 5 du cours) : grand LR au debut pour avancer vite,
+    # puis plus petit pour se stabiliser. Ex. 50 epochs : LR / 10 a l'epoch 25, puis a 37.
+    scheduler = None
+    if args.scheduler:
+        jalons = [args.epochs // 2, args.epochs * 3 // 4]
+        scheduler = torch.optim.lr_scheduler.MultiStepLR(optimiseur, milestones=jalons, gamma=0.1)
+        print("Scheduler : LR divise par 10 aux epochs", jalons)
+
     historique = []
     meilleure_acc = 0.0
     debut = time.time()
@@ -142,9 +155,13 @@ def main():
         loss_train, acc_train = une_epoch(modele, loader_train, critere, appareil, optimiseur)
         loss_valid, acc_valid = une_epoch(modele, loader_valid, critere, appareil)
 
-        historique.append(dict(epoch=epoch, loss_train=loss_train, acc_train=acc_train,
+        lr_actuel = optimiseur.param_groups[0]["lr"]
+        if scheduler is not None:
+            scheduler.step()   # UNE fois par epoch (pas par lot)
+
+        historique.append(dict(epoch=epoch, lr=lr_actuel, loss_train=loss_train, acc_train=acc_train,
                                loss_valid=loss_valid, acc_valid=acc_valid))
-        print(f"Epoch {epoch:3d} | loss train {loss_train:.3f}  valid {loss_valid:.3f} | "
+        print(f"Epoch {epoch:3d} | lr {lr_actuel:.0e} | loss train {loss_train:.3f}  valid {loss_valid:.3f} | "
               f"acc train {acc_train:.1%}  valid {acc_valid:.1%}")
 
         # On garde le meilleur modele (selon la validation)
