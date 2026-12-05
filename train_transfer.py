@@ -50,7 +50,12 @@ def main():
     parser.add_argument("--scheduler", action="store_true")
     parser.add_argument("--nom", default=None)
     parser.add_argument("--racine", default="resultats")
+    parser.add_argument("--graine", type=int, default=None,
+                        help="graine du hasard pour les repetitions (le decoupage ne change pas)")
     args = parser.parse_args()
+
+    if args.graine is not None:
+        torch.manual_seed(args.graine)
 
     if args.lr is None:
         args.lr = 1e-3 if args.mode == "feature_extraction" else 1e-4
@@ -94,7 +99,8 @@ def main():
 
     config = dict(nom=nom, modele="MobileNetV2", mode=args.mode, optimiseur="adam", lr=args.lr,
                   aug=args.aug, scheduler=args.scheduler, depart=args.depart, taille=args.taille,
-                  epochs=args.epochs, nb_parametres=nb_total, nb_parametres_entraines=nb_entraines)
+                  epochs=args.epochs, nb_parametres=nb_total, nb_parametres_entraines=nb_entraines,
+                  graine=args.graine)
     entrainer(modele, (loader_train, loader_valid, loader_test), classes, optimiseur,
               args.epochs, dossier_resultats, config, scheduler=scheduler, partie_gelee=partie_gelee)
 

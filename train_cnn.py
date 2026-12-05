@@ -85,7 +85,14 @@ def main():
                         help="divise le LR par 10 a 50 %% puis a 75 %% des epochs")
     parser.add_argument("--nom", default=None, help="nom du dossier de resultats")
     parser.add_argument("--racine", default="resultats", help="dossier qui contient les resultats")
+    parser.add_argument("--graine", type=int, default=None,
+                        help="graine du hasard (poids initiaux, ordre des lots) pour les repetitions")
     args = parser.parse_args()
+
+    # Le decoupage train/valid/test ne change PAS (graine 42 dans dataset.py) :
+    # seule l'aleatoire de l'entrainement change d'une repetition a l'autre.
+    if args.graine is not None:
+        torch.manual_seed(args.graine)
 
     if args.augmentation:
         args.aug = "complete"
@@ -130,7 +137,7 @@ def main():
     config = dict(nom=nom, modele="TinyCNN", optimiseur=args.optimiseur, lr=args.lr,
                   aug=args.aug, scheduler=args.scheduler, batchnorm=not args.sans_batchnorm,
                   bloc=args.bloc, taille=args.taille, epochs=args.epochs,
-                  nb_parametres=nb_parametres)
+                  nb_parametres=nb_parametres, graine=args.graine)
     entrainer(modele, (loader_train, loader_valid, loader_test), classes, optimiseur,
               args.epochs, dossier_resultats, config, scheduler=scheduler)
 
