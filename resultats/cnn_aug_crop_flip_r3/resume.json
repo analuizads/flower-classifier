@@ -1,0 +1,26 @@
+{
+  "nom": "cnn_aug_crop_flip_r3",
+  "modele": "TinyCNN",
+  "optimiseur": "adam",
+  "lr": 0.001,
+  "aug": "crop_flip",
+  "scheduler": false,
+  "batchnorm": true,
+  "bloc": "simple",
+  "taille": 128,
+  "epochs": 30,
+  "nb_parametres": 981253,
+  "graine": 3,
+  "acc_train_finale": 0.9296573048183457,
+  "meilleure_acc_valid": 0.8868832731648616,
+  "meilleure_epoch": 28,
+  "acc_test": 0.8736462093862816,
+  "minutes": 3.1,
+  "acc_par_classe": {
+    "hortensia": 0.896774193548387,
+    "lys": 0.7931034482758621,
+    "orchidee": 0.8523489932885906,
+    "rose": 0.8798283261802575,
+    "tulipe": 0.9395973154362416
+  }
+}

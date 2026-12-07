@@ -1,0 +1,26 @@
+{
+  "nom": "mnv2_ft",
+  "modele": "MobileNetV2",
+  "mode": "fine_tuning",
+  "optimiseur": "adam",
+  "lr": 0.0001,
+  "aug": "aucune",
+  "scheduler": false,
+  "depart": "/content/drive/MyDrive/flower-classifier/resultats/mnv2_fe/meilleur_modele.pth",
+  "taille": 128,
+  "epochs": 20,
+  "nb_parametres": 2230277,
+  "nb_parametres_entraines": 2230277,
+  "acc_train_finale": 0.9912393712960578,
+  "meilleure_acc_valid": 0.941034897713598,
+  "meilleure_epoch": 13,
+  "acc_test": 0.9362214199759326,
+  "minutes": 2.4,
+  "acc_par_classe": {
+    "hortensia": 0.9225806451612903,
+    "lys": 0.9241379310344827,
+    "orchidee": 0.8926174496644296,
+    "rose": 0.9484978540772532,
+    "tulipe": 0.9865771812080537
+  }
+}

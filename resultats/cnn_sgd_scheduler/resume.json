@@ -1,0 +1,25 @@
+{
+  "nom": "cnn_sgd_scheduler",
+  "modele": "TinyCNN",
+  "optimiseur": "sgd",
+  "lr": 0.01,
+  "aug": "complete",
+  "scheduler": true,
+  "batchnorm": true,
+  "bloc": "simple",
+  "taille": 128,
+  "epochs": 50,
+  "nb_parametres": 981253,
+  "acc_train_finale": 0.8935841278021128,
+  "meilleure_acc_valid": 0.8543922984356197,
+  "meilleure_epoch": 39,
+  "acc_test": 0.8664259927797834,
+  "minutes": 7.9,
+  "acc_par_classe": {
+    "hortensia": 0.8451612903225807,
+    "lys": 0.9103448275862069,
+    "orchidee": 0.8456375838926175,
+    "rose": 0.7896995708154506,
+    "tulipe": 0.9865771812080537
+  }
+}

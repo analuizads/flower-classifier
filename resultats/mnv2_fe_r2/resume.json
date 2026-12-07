@@ -1,0 +1,27 @@
+{
+  "nom": "mnv2_fe_r2",
+  "modele": "MobileNetV2",
+  "mode": "feature_extraction",
+  "optimiseur": "adam",
+  "lr": 0.001,
+  "aug": "aucune",
+  "scheduler": false,
+  "depart": null,
+  "taille": 128,
+  "epochs": 20,
+  "nb_parametres": 2230277,
+  "nb_parametres_entraines": 6405,
+  "graine": 2,
+  "acc_train_finale": 0.9546508631795929,
+  "meilleure_acc_valid": 0.9169675090252708,
+  "meilleure_epoch": 10,
+  "acc_test": 0.9001203369434416,
+  "minutes": 1.8,
+  "acc_par_classe": {
+    "hortensia": 0.9290322580645162,
+    "lys": 0.9241379310344827,
+    "orchidee": 0.7986577181208053,
+    "rose": 0.8969957081545065,
+    "tulipe": 0.9530201342281879
+  }
+}

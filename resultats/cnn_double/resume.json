@@ -1,0 +1,25 @@
+{
+  "nom": "cnn_double",
+  "modele": "TinyCNN",
+  "optimiseur": "adam",
+  "lr": 0.001,
+  "aug": "complete",
+  "scheduler": true,
+  "batchnorm": true,
+  "bloc": "double",
+  "taille": 128,
+  "epochs": 50,
+  "nb_parametres": 2356645,
+  "acc_train_finale": 0.9665034784849266,
+  "meilleure_acc_valid": 0.9193742478941035,
+  "meilleure_epoch": 43,
+  "acc_test": 0.9326113116726835,
+  "minutes": 9.5,
+  "acc_par_classe": {
+    "hortensia": 0.9161290322580645,
+    "lys": 0.9862068965517241,
+    "orchidee": 0.912751677852349,
+    "rose": 0.8884120171673819,
+    "tulipe": 0.9865771812080537
+  }
+}

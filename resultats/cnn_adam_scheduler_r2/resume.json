@@ -1,0 +1,26 @@
+{
+  "nom": "cnn_adam_scheduler_r2",
+  "modele": "TinyCNN",
+  "optimiseur": "adam",
+  "lr": 0.001,
+  "aug": "complete",
+  "scheduler": true,
+  "batchnorm": true,
+  "bloc": "simple",
+  "taille": 128,
+  "epochs": 50,
+  "nb_parametres": 981253,
+  "graine": 2,
+  "acc_train_finale": 0.9275959804174182,
+  "meilleure_acc_valid": 0.8868832731648616,
+  "meilleure_epoch": 34,
+  "acc_test": 0.8772563176895307,
+  "minutes": 8.3,
+  "acc_par_classe": {
+    "hortensia": 0.864516129032258,
+    "lys": 0.8827586206896552,
+    "orchidee": 0.8791946308724832,
+    "rose": 0.8154506437768241,
+    "tulipe": 0.9798657718120806
+  }
+}
